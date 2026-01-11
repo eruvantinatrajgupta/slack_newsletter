@@ -1,0 +1,238 @@
+{
+  "name": "NEWS LETTER",
+  "nodes": [
+    {
+      "parameters": {
+        "trigger": [
+          "app_mention"
+        ],
+        "channelId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "C0A7XUUELUV"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.slackTrigger",
+      "typeVersion": 1,
+      "position": [
+        16,
+        0
+      ],
+      "id": "347c7335-e716-4de4-9490-30b8eaaf2367",
+      "name": "Slack Trigger",
+      "webhookId": "f20195fa-feb3-450d-8c48-1a4d7877e2c0",
+      "credentials": {
+        "slackApi": {
+          "id": "7HLiNCXcxaTRSGlf",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://serpapi.com/search.json?q={{ $json.text }}&api_key=3043ed09ca754893e7438ae51f048c43488552ba8c2769616ef5fda3a724d562",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        208,
+        0
+      ],
+      "id": "5166aaf1-ca75-4807-b653-143561d1a2cd",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the search results\nconst searchData = $input.item.json;\n\n// Extract relevant information\nlet processedResults = '';\n\nif (searchData.organic_results) {\n  // For SerpAPI results\n  processedResults = searchData.organic_results\n    .slice(0, 5) // Take top 5 results\n    .map((result, index) => {\n      return `${index + 1}. ${result.title}\\n${result.snippet}\\nSource: ${result.link}\\n`;\n    })\n    .join('\\n');\n} else if (searchData.searchResults) {\n  // For DuckDuckGo results\n  processedResults = searchData.searchResults;\n}\n\n// Get the original user query from Slack\nconst userQuery = $node[\"Slack Trigger\"].json.text;\n\nreturn {\n  json: {\n    userQuery: userQuery,\n    searchResults: processedResults,\n    timestamp: new Date().toISOString()\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        416,
+        0
+      ],
+      "id": "34f54f8c-e418-4cdc-8e83-eac87bb777a7",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"gpt-4\",\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"You are a professional newsletter writer. Create engaging, well-structured newsletters with clear sections.\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"Create a comprehensive, professional newsletter about: {{ $('Code in JavaScript').item.json.userQuery }}\\n\\nInclude:\\n1. A compelling headline\\n2. An engaging introduction (2-3 sentences)\\n3. 4-5 detailed sections with specific information\\n4. Key insights and statistics where relevant\\n5. A strong conclusion with takeaways\\n\\nFormat with ### for section headers. Make it informative and engaging for business readers.\"\n    }\n  ],\n  \"temperature\": 0.7,\n  \"max_tokens\": 2000\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        688,
+        16
+      ],
+      "id": "c8035317-57ec-42cd-9970-6a5a74435bbd",
+      "name": "HTTP Request1",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "PsQnu2XBGgbwO5dE",
+          "name": "Bearer Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the OpenAI response from the previous HTTP Request node\nconst openAIResponse = $input.item.json;\nlet newsletterContent = '';\n\n// Get user query from previous node\nlet userQuery = 'Newsletter Topic';\nlet channel = '';\n\ntry {\n  if ($node[\"Code in JavaScript\"] && $node[\"Code in JavaScript\"].json) {\n    userQuery = $node[\"Code in JavaScript\"].json.userQuery || userQuery;\n    channel = $node[\"Code in JavaScript\"].json.channel || '';\n  }\n} catch (e) {\n  console.log('Could not get data from previous node:', e);\n}\n\n// Extract content from OpenAI response\nif (openAIResponse.choices && openAIResponse.choices[0] && openAIResponse.choices[0].message) {\n  newsletterContent = openAIResponse.choices[0].message.content;\n} else if (openAIResponse.content && openAIResponse.content[0]) {\n  newsletterContent = openAIResponse.content[0].text;\n} else {\n  newsletterContent = `### Newsletter\n\nYour newsletter system is working! This is a fallback message because the AI response format was unexpected.\n\n### Key Information\n\nThe workflow is successfully processing your requests. To see AI-generated content, please verify your OpenAI API key is valid.\n\n### Next Steps\n\n1. Check your OpenAI API key\n2. Verify you have API credits\n3. Test the workflow again\n\nThis automation is powered by N8N and OpenAI GPT.`;\n}\n\n// Function to determine theme colors and image based on topic\nfunction getThemeAndImage(query) {\n  const q = query.toLowerCase();\n  \n  if (q.includes('rbi') || q.includes('bank') || q.includes('finance') || q.includes('banking') || q.includes('government') || q.includes('telangana')) {\n    return {\n      primary: '#1a365d',\n      secondary: '#2c5282',\n      accent: '#3182ce',\n      bg: '#ebf8ff',\n      highlight: '#bee3f8',\n      imageUrl: 'https://images.unsplash.com/photo-1551288049-bebda4e38f71?w=800&h=400&fit=crop',\n      imageAlt: 'Government and Finance',\n      icon: '🏛️'\n    };\n  } else if (q.includes('tech') || q.includes('ai') || q.includes('software') || q.includes('artificial intelligence')) {\n    return {\n      primary: '#44337a',\n      secondary: '#553c9a',\n      accent: '#9f7aea',\n      bg: '#faf5ff',\n      highlight: '#e9d8fd',\n      imageUrl: 'https://images.unsplash.com/photo-1677442136019-21780ecad995?w=800&h=400&fit=crop',\n      imageAlt: 'Artificial Intelligence Technology',\n      icon: '🤖'\n    };\n  } else if (q.includes('health') || q.includes('medical') || q.includes('healthcare')) {\n    return {\n      primary: '#22543d',\n      secondary: '#2f855a',\n      accent: '#48bb78',\n      bg: '#f0fff4',\n      highlight: '#c6f6d5',\n      imageUrl: 'https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?w=800&h=400&fit=crop',\n      imageAlt: 'Healthcare and Medical Innovation',\n      icon: '⚕️'\n    };\n  } else if (q.includes('business') || q.includes('market') || q.includes('economy')) {\n    return {\n      primary: '#742a2a',\n      secondary: '#9b2c2c',\n      accent: '#fc8181',\n      bg: '#fff5f5',\n      highlight: '#fed7d7',\n      imageUrl: 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=800&h=400&fit=crop',\n      imageAlt: 'Business and Market Analysis',\n      icon: '📊'\n    };\n  } else if (q.includes('news') || q.includes('latest') || q.includes('update')) {\n    return {\n      primary: '#2d3748',\n      secondary: '#4a5568',\n      accent: '#718096',\n      bg: '#f7fafc',\n      highlight: '#e2e8f0',\n      imageUrl: 'https://images.unsplash.com/photo-1504711434969-e33886168f5c?w=800&h=400&fit=crop',\n      imageAlt: 'Latest News and Updates',\n      icon: '📰'\n    };\n  } else {\n    return {\n      primary: '#744210',\n      secondary: '#975a16',\n      accent: '#ed8936',\n      bg: '#fffaf0',\n      highlight: '#fbd38d',\n      imageUrl: 'https://images.unsplash.com/photo-1504868584819-f8e8b4b6d7e3?w=800&h=400&fit=crop',\n      imageAlt: 'Newsletter Topic',\n      icon: '📧'\n    };\n  }\n}\n\nconst theme = getThemeAndImage(userQuery);\n\n// Extract sections and create highlights\nfunction extractHighlights(content) {\n  const lines = content.split('\\n');\n  const highlights = [];\n  \n  for (let line of lines) {\n    if (line.startsWith('###') || line.startsWith('##')) {\n      let heading = line.replace(/^#+\\s*/, '').trim();\n      if (heading && highlights.length < 4 && heading.length < 50) {\n        highlights.push(heading);\n      }\n    }\n  }\n  \n  if (highlights.length === 0) {\n    highlights.push('Key Insights', 'Latest Updates', 'Important Points', 'Summary');\n  }\n  \n  return highlights.slice(0, 4);\n}\n\nconst highlights = extractHighlights(newsletterContent);\n\n// Function to format content\nfunction formatContent(content) {\n  let sections = content.split(/(?=^###)/gm);\n  let formattedSections = '';\n  \n  sections.forEach((section, index) => {\n    if (!section.trim()) return;\n    \n    let titleMatch = section.match(/^###\\s*(.+?)$/m);\n    let title = titleMatch ? titleMatch[1] : '';\n    \n    let sectionContent = section.replace(/^###\\s*.+$/m, '').trim();\n    \n    let formatted = sectionContent\n      .replace(/\\*\\*(.*?)\\*\\*/g, '<strong>$1</strong>')\n      .replace(/^\\* (.*$)/gim, '<li>$1</li>')\n      .replace(/^- (.*$)/gim, '<li>$1</li>')\n      .replace(/^\\d+\\. (.*$)/gim, '<li>$1</li>')\n      .split('\\n\\n')\n      .map(para => {\n        if (para.includes('<li>')) return para;\n        if (para.trim().length > 0 && !para.includes('<')) {\n          return `<p>${para.trim()}</p>`;\n        }\n        return para;\n      })\n      .join('\\n');\n    \n    formatted = formatted.replace(/(<li>.*?<\\/li>\\s*)+/gs, match => `<ul>${match}</ul>`);\n    \n    if (title) {\n      formattedSections += `\n        <div class=\"content-section\">\n          <h2>${title}</h2>\n          ${formatted}\n        </div>\n      `;\n    } else if (index === 0) {\n      formattedSections += `\n        <div class=\"intro-section\">\n          ${formatted}\n        </div>\n      `;\n    } else {\n      formattedSections += `<div class=\"content-section\">${formatted}</div>`;\n    }\n  });\n  \n  return formattedSections;\n}\n\n// Create HTML newsletter\nconst htmlNewsletter = `\n<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n    <meta charset=\"UTF-8\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n    <title>Professional Newsletter - ${userQuery}</title>\n    <style>\n        * {\n            margin: 0;\n            padding: 0;\n            box-sizing: border-box;\n        }\n        \n        body {\n            font-family: 'Georgia', 'Times New Roman', serif;\n            background-color: #f5f5f5;\n            padding: 20px;\n            line-height: 1.7;\n            color: #333;\n        }\n        \n        .newsletter-container {\n            max-width: 1000px;\n            margin: 0 auto;\n            background: white;\n            box-shadow: 0 0 30px rgba(0, 0, 0, 0.1);\n        }\n        \n        .header {\n            background: linear-gradient(135deg, ${theme.primary} 0%, ${theme.secondary} 100%);\n            color: white;\n            padding: 40px 50px;\n            position: relative;\n            overflow: hidden;\n        }\n        \n        .header::before {\n            content: '';\n            position: absolute;\n            top: -50%;\n            right: -10%;\n            width: 300px;\n            height: 300px;\n            background: rgba(255, 255, 255, 0.1);\n            border-radius: 50%;\n        }\n        \n        .header-content {\n            position: relative;\n            z-index: 2;\n        }\n        \n        .logo {\n            font-size: 36px;\n            margin-bottom: 5px;\n        }\n        \n        .newsletter-title {\n            font-size: 16px;\n            font-weight: 300;\n            letter-spacing: 3px;\n            text-transform: uppercase;\n            opacity: 0.9;\n            margin-bottom: 20px;\n        }\n        \n        .main-headline {\n            font-size: 42px;\n            font-weight: 700;\n            line-height: 1.2;\n            margin-bottom: 15px;\n            font-family: 'Arial', sans-serif;\n        }\n        \n        .date-badge {\n            display: inline-block;\n            background: rgba(255, 255, 255, 0.2);\n            padding: 8px 20px;\n            border-radius: 20px;\n            font-size: 13px;\n            backdrop-filter: blur(10px);\n        }\n        \n        .featured-image {\n            width: 100%;\n            height: 400px;\n            overflow: hidden;\n            position: relative;\n        }\n        \n        .featured-image img {\n            width: 100%;\n            height: 100%;\n            object-fit: cover;\n        }\n        \n        .image-caption {\n            position: absolute;\n            bottom: 0;\n            left: 0;\n            right: 0;\n            background: linear-gradient(transparent, rgba(0, 0, 0, 0.7));\n            color: white;\n            padding: 30px 20px 15px;\n            font-size: 14px;\n            font-style: italic;\n        }\n        \n        .content-wrapper {\n            display: flex;\n            gap: 30px;\n            padding: 40px 50px;\n        }\n        \n        .sidebar {\n            flex: 0 0 280px;\n            background: ${theme.bg};\n            padding: 30px;\n            border-radius: 8px;\n            height: fit-content;\n            position: sticky;\n            top: 20px;\n        }\n        \n        .sidebar-title {\n            font-size: 18px;\n            font-weight: 700;\n            color: ${theme.primary};\n            margin-bottom: 20px;\n            padding-bottom: 10px;\n            border-bottom: 3px solid ${theme.accent};\n            font-family: 'Arial', sans-serif;\n        }\n        \n        .highlight-item {\n            padding: 15px;\n            margin-bottom: 12px;\n            background: white;\n            border-left: 4px solid ${theme.accent};\n            border-radius: 4px;\n            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.05);\n            transition: transform 0.2s;\n        }\n        \n        .highlight-item:hover {\n            transform: translateX(5px);\n        }\n        \n        .highlight-item h3 {\n            font-size: 14px;\n            color: ${theme.primary};\n            font-family: 'Arial', sans-serif;\n        }\n        \n        .highlight-icon {\n            font-size: 20px;\n            margin-right: 8px;\n        }\n        \n        .key-stat {\n            background: ${theme.primary};\n            color: white;\n            padding: 20px;\n            border-radius: 8px;\n            text-align: center;\n            margin-top: 20px;\n        }\n        \n        .key-stat-number {\n            font-size: 32px;\n            font-weight: 700;\n            display: block;\n        }\n        \n        .key-stat-label {\n            font-size: 12px;\n            opacity: 0.9;\n            text-transform: uppercase;\n            letter-spacing: 1px;\n        }\n        \n        .main-content {\n            flex: 1;\n            min-width: 0;\n        }\n        \n        .intro-section {\n            font-size: 20px;\n            line-height: 1.8;\n            color: #555;\n            margin-bottom: 40px;\n            padding-bottom: 30px;\n            border-bottom: 1px solid #e5e5e5;\n            font-style: italic;\n        }\n        \n        .content-section {\n            margin-bottom: 40px;\n        }\n        \n        .content-section h2 {\n            font-size: 28px;\n            color: ${theme.primary};\n            margin-bottom: 20px;\n            padding-bottom: 10px;\n            border-bottom: 2px solid ${theme.highlight};\n            font-family: 'Arial', sans-serif;\n        }\n        \n        .content-section p {\n            font-size: 17px;\n            color: #444;\n            margin-bottom: 18px;\n            text-align: justify;\n        }\n        \n        .content-section ul {\n            margin: 20px 0 20px 30px;\n        }\n        \n        .content-section li {\n            font-size: 16px;\n            color: #444;\n            margin-bottom: 12px;\n            padding-left: 10px;\n        }\n        \n        .content-section strong {\n            color: ${theme.primary};\n            font-weight: 600;\n        }\n        \n        .footer {\n            background: #2d3748;\n            color: white;\n            padding: 40px 50px;\n            text-align: center;\n        }\n        \n        .footer-title {\n            font-size: 20px;\n            margin-bottom: 15px;\n            font-weight: 700;\n        }\n        \n        .footer p {\n            font-size: 14px;\n            opacity: 0.8;\n            margin-bottom: 10px;\n        }\n        \n        .footer-divider {\n            width: 60px;\n            height: 3px;\n            background: ${theme.accent};\n            margin: 20px auto;\n        }\n        \n        .powered-by {\n            font-size: 12px;\n            opacity: 0.6;\n            margin-top: 20px;\n        }\n        \n        @media (max-width: 768px) {\n            .content-wrapper {\n                flex-direction: column;\n                padding: 20px;\n            }\n            .sidebar { position: static; }\n            .header { padding: 30px 20px; }\n            .main-headline { font-size: 32px; }\n            .featured-image { height: 250px; }\n        }\n    </style>\n</head>\n<body>\n    <div class=\"newsletter-container\">\n        <div class=\"header\">\n            <div class=\"header-content\">\n                               <div class=\"newsletter-title\"> Newsletter</div>\n                <h1 class=\"main-headline\">${userQuery}</h1>\n                <div class=\"date-badge\">${new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</div>\n            </div>\n        </div>\n                    AI-Generated Newsletter</div>\n        </div>\n        <div class=\"content-wrapper\">\n            <aside class=\"sidebar\">\n                <h2 class=\"sidebar-title\">📌 Key Highlights</h2>\n                ${highlights.map((h, i) => `<div class=\"highlight-item\"><h3><span class=\"highlight-icon\">${['💡','📈','🎯','⚡'][i]}</span>${h}</h3></div>`).join('')}\n                <div class=\"key-stat\">\n                    <span class=\"key-stat-number\">${new Date().getFullYear()}</span>\n                    <span class=\"key-stat-label\">Latest Intelligence</span>\n                </div>\n            </aside>\n            <article class=\"main-content\">\n                ${formatContent(newsletterContent)}\n            </article>\n        </div>\n        <div class=\"footer\">\n            <h3 class=\"footer-title\">Thank You for Reading</h3>\n            <div class=\"footer-divider\"></div>\n            <p>This newsletter was automatically generated using advanced AI technology.</p>\n            <p>Stay informed with the latest insights and analysis.</p>\n            <p class=\"powered-by\">Powered by N8N Automation & OpenAI GPT | ${new Date().getFullYear()}</p>\n        </div>\n    </div>\n</body>\n</html>\n`;\n\nconst plainTextPreview = newsletterContent\n  .substring(0, 400)\n  .replace(/[#*]/g, '')\n  .replace(/\\n\\n/g, ' ')\n  .trim();\n\nreturn {\n  json: {\n    htmlNewsletter: htmlNewsletter,\n    plainText: newsletterContent,\n    preview: plainTextPreview + '...',\n    userQuery: userQuery,\n    channel: channel,\n    timestamp: new Date().toISOString(),\n    highlights: highlights\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -80,
+        240
+      ],
+      "id": "fab8a324-d5b8-488d-9d95-94318d919e68",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "select": "=channel",
+        "channelId": {
+          "__rl": true,
+          "value": "={{ $('Slack Trigger').item.json.channel }}",
+          "mode": "id"
+        },
+        "user": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "text": "=*Your Newsletter is Ready!*  *Topic:* {{ $('Code in JavaScript1').item.json.userQuery }}  *Key Highlights:* - {{ $('Code in JavaScript1').item.json.highlights[0] }} - {{ $('Code in JavaScript1').item.json.highlights[1] }} - {{ $('Code in JavaScript1').item.json.highlights[2] }}  *Preview:* {{ $('Code in JavaScript1').item.json.preview }}  --- 📧 _Full HTML newsletter has been sent to your email._ 🤖 _Generated on {{ $('Code in JavaScript1').item.json.timestamp }}",
+        "otherOptions": {}
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.4,
+      "position": [
+        416,
+        224
+      ],
+      "id": "720d4415-0c21-458d-8481-5db89f4b77aa",
+      "name": "Send a message1",
+      "webhookId": "cd7cfb53-dcb5-43d8-b569-38dc5df2fc65",
+      "credentials": {
+        "slackApi": {
+          "id": "7HLiNCXcxaTRSGlf",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "natraj.gupta@gmail.com",
+        "subject": "=Newsletter: {{ $('Code in JavaScript1').item.json.userQuery }}",
+        "message": "={{ $('Code in JavaScript1').item.json.htmlNewsletter }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        416,
+        384
+      ],
+      "id": "1832c5e7-286d-4fa0-83f5-e39ea2e70745",
+      "name": "Send a message",
+      "webhookId": "f7ecc8c5-5e99-4153-9b56-5d0337434fb9",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "fJHTq0hbayV3V3Sg",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Slack Trigger": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request1": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "Send a message1",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false
+  },
+  "versionId": "b27e7a8f-9224-421b-b4f8-b0c9524356c2",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "ce8f6e4a6b0dca0153b6118173735bba787e1646eee087a0e57754e006d7833c"
+  },
+  "id": "s5a1zGIz2Xh46eo5aES_T",
+  "tags": []
+}
